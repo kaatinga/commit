@@ -23,8 +23,6 @@ func NewRequest(ctx context.Context, apiKey string, messages []mistralai.ChatMes
 	if err != nil {
 		return "", err
 	}
-	defer client.Close()
-
 	return doRequest(ctx, client, messages, 5)
 }
 
@@ -35,7 +33,7 @@ type CommitOutput struct {
 // doRequest calls the Mistral chat completions API and parses the commit message
 // out of the JSON response. Transient HTTP failures (429/5xx) are retried by the
 // client itself; attempts here covers the rare case of an empty model response.
-func doRequest(ctx context.Context, client mistralai.Client, messages []mistralai.ChatMessage, attempts byte) (string, error) {
+func doRequest(ctx context.Context, client mistralai.ChatCompleter, messages []mistralai.ChatMessage, attempts byte) (string, error) {
 	resp, err := client.ChatCompletion(ctx, mistralai.ChatCompletionRequest{
 		Model:     model,
 		Messages:  messages,
