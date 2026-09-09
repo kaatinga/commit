@@ -6,12 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/kaatinga/commit/internal/settings"
-
-	"github.com/go-git/go-git/v5/config"
-	"github.com/go-git/go-git/v5/plumbing/object"
 )
 
 func GetDiff() (string, error) {
@@ -101,37 +97,40 @@ func diffNoIndex(path string) (string, error) {
 }
 
 type Message struct {
-	object.Signature
 	Msg string
 }
 
-func NewGitInfo(msg string, scope config.Scope) (*Message, error) {
+type Scope string
+
+const (
+	LocalScope  Scope = "--local"
+	GlobalScope Scope = "--global"
+)
+
+func NewGitInfo(msg string, scope Scope) (*Message, error) {
 	gitInfo := &Message{Msg: msg}
 
 	// get user info
-	gitConfig, err := Repo.ConfigScoped(scope)
+	name, err := RunCommand(settings.RepositoryPath, "git", "config", string(scope), "--get", "user.name")
 	if err != nil {
 		return nil, fmt.Errorf("unable to get git config: %w", err)
 	}
 
-	gitInfo.Name = gitConfig.User.Name
-	gitInfo.Email = gitConfig.User.Email
-	gitInfo.When = time.Now()
-
-	if gitInfo.Name == "" {
-		if scope == config.GlobalScope {
+	if strings.TrimSpace(name) == "" {
+		if scope == GlobalScope {
 			return nil, errors.New("user name is not set")
 		}
 
-		return NewGitInfo(msg, config.GlobalScope)
+		return NewGitInfo(msg, GlobalScope)
 	}
 
-	if gitInfo.Email == "" {
-		if scope == config.GlobalScope {
+	email, err := RunCommand(settings.RepositoryPath, "git", "config", string(scope), "--get", "user.email")
+	if err != nil || strings.TrimSpace(email) == "" {
+		if scope == GlobalScope {
 			return nil, errors.New("user email is not set")
 		}
 
-		return NewGitInfo(msg, config.GlobalScope)
+		return NewGitInfo(msg, GlobalScope)
 	}
 
 	return gitInfo, nil

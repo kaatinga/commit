@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/go-git/go-git/v5/config"
-	"github.com/go-git/go-git/v5/plumbing/color"
 	"github.com/kaatinga/mistralai-go"
 	"github.com/urfave/cli/v2"
 
@@ -17,6 +15,9 @@ import (
 )
 
 const (
+	colorCyan       = "\033[36m"
+	colorGreen      = "\033[32m"
+	colorReset      = "\033[0m"
 	requestTemplate = `
 Prepare a commit message for the following changes:
 
@@ -84,12 +85,12 @@ func Generate(cCtx *cli.Context) error {
 		return nil
 	}
 
-	gitInfo, err := gitlet.NewGitInfo(commitMessage, config.LocalScope)
+	gitInfo, err := gitlet.NewGitInfo(commitMessage, gitlet.LocalScope)
 	if err != nil {
 		return err
 	}
 
-	fmt.Printf("💪 Added commit:\n%s%s%s\n", color.Cyan, commitMessage, color.Reset)
+	fmt.Printf("💪 Added commit:\n%s%s%s\n", colorCyan, commitMessage, colorReset)
 	return gitInfo.Commit()
 }
 
@@ -102,7 +103,7 @@ func prepareRequest() ([]mistralai.ChatMessage, error) {
 	}
 
 	if files == "" {
-		fmt.Printf("%sNothing is changed, no commit is needed.%s\n", color.Green, color.Reset)
+		fmt.Printf("%sNothing is changed, no commit is needed.%s\n", colorGreen, colorReset)
 		return nil, errNoChanges
 	}
 

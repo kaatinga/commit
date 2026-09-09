@@ -3,23 +3,15 @@ package gitlet
 import (
 	"fmt"
 
-	"github.com/go-git/go-git/v5"
+	"github.com/kaatinga/commit/internal/settings"
 )
 
 func (gi *Message) Commit() error {
-	wt, err := Repo.Worktree()
-	if err != nil {
-		return fmt.Errorf("failed to get worktree: %w", err)
-	}
-	dir := wt.Filesystem.Root()
-
-	if err = AddAll(dir); err != nil {
+	if err := AddAll(settings.RepositoryPath); err != nil {
 		return fmt.Errorf("failed to add files: %w", err)
 	}
 
-	if _, err = wt.Commit(gi.Msg, &git.CommitOptions{
-		Author: &gi.Signature,
-	}); err != nil {
+	if _, err := RunCommand(settings.RepositoryPath, "git", "commit", "-m", gi.Msg); err != nil {
 		return fmt.Errorf("failed to commit: %w", err)
 	}
 	return nil
