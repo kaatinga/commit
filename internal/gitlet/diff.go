@@ -100,40 +100,44 @@ type Message struct {
 	Msg string
 }
 
-type Scope string
+// configValue returns the effective value of a git config key, resolving
+// local, included and global config the same way git itself does. A missing
+// key yields an empty string rather than an error.
+func configValue(key string) (string, error) {
+	c := exec.Command("git", "config", "--get", key)
+	if settings.RepositoryPath != "" {
+		c.Dir = settings.RepositoryPath
+	}
 
-const (
-	LocalScope  Scope = "--local"
-	GlobalScope Scope = "--global"
-)
+	output, err := c.CombinedOutput()
+	if err != nil {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 1 {
+			return "", nil
+		}
+		return "", fmt.Errorf("failed to run git config --get %s: %w", key, err)
+	}
 
-func NewGitInfo(msg string, scope Scope) (*Message, error) {
-	gitInfo := &Message{Msg: msg}
+	return strings.TrimSpace(string(output)), nil
+}
 
-	// get user info
-	name, err := RunCommand(settings.RepositoryPath, "git", "config", string(scope), "--get", "user.name")
+func NewGitInfo(msg string) (*Message, error) {
+	name, err := configValue("user.name")
 	if err != nil {
 		return nil, fmt.Errorf("unable to get git config: %w", err)
 	}
-
-	if strings.TrimSpace(name) == "" {
-		if scope == GlobalScope {
-			return nil, errors.New("user name is not set")
-		}
-
-		return NewGitInfo(msg, GlobalScope)
+	if name == "" {
+		return nil, errors.New("user name is not set")
 	}
 
-	email, err := RunCommand(settings.RepositoryPath, "git", "config", string(scope), "--get", "user.email")
-	if err != nil || strings.TrimSpace(email) == "" {
-		if scope == GlobalScope {
-			return nil, errors.New("user email is not set")
-		}
-
-		return NewGitInfo(msg, GlobalScope)
+	email, err := configValue("user.email")
+	if err != nil {
+		return nil, fmt.Errorf("unable to get git config: %w", err)
+	}
+	if email == "" {
+		return nil, errors.New("user email is not set")
 	}
 
-	return gitInfo, nil
+	return &Message{Msg: msg}, nil
 }
 
 func RunCommand(dir, name string, args ...string) (string, error) {

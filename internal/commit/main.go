@@ -85,7 +85,7 @@ func Generate(cCtx *cli.Context) error {
 		return nil
 	}
 
-	gitInfo, err := gitlet.NewGitInfo(commitMessage, gitlet.LocalScope)
+	gitInfo, err := gitlet.NewGitInfo(commitMessage)
 	if err != nil {
 		return err
 	}
