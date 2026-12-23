@@ -37,7 +37,7 @@ func TestGetDiff(t *testing.T) {
 	gittest.WriteFile(t, dir, "tracked.txt", "old\n")
 
 	// Without any commit yet, everything is untracked.
-	diff, err := GetDiff()
+	diff, err := GetDiff(testLimit)
 	if err != nil {
 		t.Fatalf("GetDiff() before the first commit: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestGetDiff(t *testing.T) {
 	gittest.WriteFile(t, dir, "tracked.txt", "new\n")
 	gittest.WriteFile(t, dir, "untracked.txt", "fresh\n")
 
-	diff, err = GetDiff()
+	diff, err = GetDiff(testLimit)
 	if err != nil {
 		t.Fatalf("GetDiff() error = %v", err)
 	}

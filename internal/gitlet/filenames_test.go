@@ -31,7 +31,7 @@ func TestUnusualFilenames(t *testing.T) {
 				if files != name+"\n" {
 					t.Errorf("GetFileList() %s = %q, want %q", state, files, name+"\n")
 				}
-				diff, err := GetDiff()
+				diff, err := GetDiff(testLimit)
 				if err != nil {
 					t.Fatalf("GetDiff() %s: %v", state, err)
 				}
@@ -54,7 +54,7 @@ func TestGetDiff_EmptyUntrackedFile(t *testing.T) {
 	dir := gittest.NewRepo(t)
 	gittest.WriteFile(t, dir, "empty.txt", "")
 
-	diff, err := GetDiff()
+	diff, err := GetDiff(testLimit)
 	if err != nil {
 		t.Fatalf("GetDiff() error = %v", err)
 	}
@@ -84,7 +84,7 @@ func TestGetDiff_UntrackedDirectoryEntries(t *testing.T) {
 		t.Fatalf("untrackedFiles() = %q, want %q", files, want)
 	}
 
-	diff, err := GetDiff()
+	diff, err := GetDiff(testLimit)
 	if err != nil {
 		t.Fatalf("GetDiff() error = %v", err)
 	}
@@ -101,9 +101,9 @@ func TestGetDiff_UntrackedDirectoryEntries(t *testing.T) {
 func TestDiffUntracked_MissingFile(t *testing.T) {
 	gittest.NewRepo(t)
 
-	diff, err := diffUntracked("missing.txt")
-	if err == nil {
-		t.Fatalf("a missing file was accepted, diff = %q", diff)
+	var out strings.Builder
+	if err := diffUntracked(&out, "missing.txt"); err == nil {
+		t.Fatalf("a missing file was accepted, diff = %q", out.String())
 	}
 }
 
@@ -112,9 +112,10 @@ func TestDiffUntracked_MissingFile(t *testing.T) {
 func TestDiffNoIndex_GitError(t *testing.T) {
 	gittest.NewRepo(t)
 
-	diff, err := diffNoIndex("missing.txt")
+	var out strings.Builder
+	err := diffNoIndex(&out, "missing.txt")
 	if err == nil {
-		t.Fatalf("git's failure was taken for a diff: %q", diff)
+		t.Fatalf("git's failure was taken for a diff: %q", out.String())
 	}
 	if !strings.Contains(err.Error(), "Could not access") {
 		t.Errorf("error lacks git's message: %v", err)

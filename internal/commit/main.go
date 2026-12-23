@@ -57,6 +57,7 @@ Code diff is provided by 'git diff --diff-algorithm=minimal' command.
 
 	requestTimeout = 25 * time.Second
 	maxDiffBytes   = 48 * 1024
+	maxFilesBytes  = 16 * 1024
 )
 
 // requestMessage asks the model for a commit message; tests replace it with a fake.
@@ -115,13 +116,9 @@ func prepareRequest() ([]mistralai.ChatMessage, error) {
 	}
 
 	var diff string
-	diff, err = gitlet.GetDiff()
+	diff, err = gitlet.GetDiff(maxDiffBytes)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get diff: %w", err)
-	}
-
-	if len(diff) > maxDiffBytes {
-		diff = diff[:maxDiffBytes] + "\n... diff truncated ..."
 	}
 
 	messages := []mistralai.ChatMessage{
@@ -131,7 +128,7 @@ func prepareRequest() ([]mistralai.ChatMessage, error) {
 		},
 		{
 			Role:    "user",
-			Content: fmt.Sprintf(requestTemplate, files, diff),
+			Content: fmt.Sprintf(requestTemplate, gitlet.Truncate(files, maxFilesBytes), diff),
 		},
 	}
 

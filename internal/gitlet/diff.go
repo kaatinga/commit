@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,30 +13,32 @@ import (
 	"github.com/kaatinga/commit/internal/settings"
 )
 
-func GetDiff() (string, error) {
-	var b strings.Builder
+// GetDiff returns the diff of all changes, tracked and untracked, cut to about
+// limit bytes. Output beyond the limit is never held in memory.
+func GetDiff(limit int) (string, error) {
+	// One byte over the limit is enough to know that the diff must be truncated.
+	b := &limitedBuffer{limit: limit + 1}
 
 	if hasHEAD() {
-		tracked, err := gitOutput("diff", "HEAD", "--diff-algorithm=minimal", "--")
-		if err != nil {
+		if err := gitOutputTo(b, "diff", "HEAD", "--diff-algorithm=minimal", "--"); err != nil {
 			return "", err
 		}
-		b.WriteString(tracked)
 	}
 
 	untracked, err := untrackedFiles()
 	if err != nil {
-		return b.String(), err
+		return "", err
 	}
 	for _, f := range untracked {
-		diff, err := diffUntracked(f)
-		if err != nil {
-			return b.String(), err
+		if b.buf.Len() > limit {
+			break
 		}
-		b.WriteString(diff)
+		if err := diffUntracked(b, f); err != nil {
+			return "", err
+		}
 	}
 
-	return b.String(), nil
+	return Truncate(b.buf.String(), limit), nil
 }
 
 func GetFileList() (string, error) {
@@ -92,31 +95,47 @@ func splitNUL(out string) []string {
 	return names
 }
 
-// diffUntracked describes a new path: with a diff for regular files, and in
-// words for symlinks and nested repositories, which git diff --no-index cannot
-// compare with the null device when they lead to a directory.
-func diffUntracked(path string) (string, error) {
+// diffUntracked writes a description of a new path to w: a diff for regular
+// text files, and words for everything else. Large and binary files are not
+// worth sending; symlinks and nested repositories cannot be compared with the
+// null device by git diff --no-index when they lead to a directory.
+func diffUntracked(w io.Writer, path string) error {
 	fullPath := filepath.Join(settings.RepositoryPath, path)
 	info, err := os.Lstat(fullPath)
 	if err != nil {
-		return "", fmt.Errorf("failed to read untracked file: %w", err)
+		return fmt.Errorf("failed to read untracked file: %w", err)
 	}
 
 	switch {
 	case info.IsDir():
-		return fmt.Sprintf("New nested repository: %s\n", path), nil
+		_, err = fmt.Fprintf(w, "New nested repository: %s\n", path)
+		return err
 	case info.Mode()&os.ModeSymlink != 0:
 		target, err := os.Readlink(fullPath)
 		if err != nil {
-			return "", fmt.Errorf("failed to read untracked symbolic link: %w", err)
+			return fmt.Errorf("failed to read untracked symbolic link: %w", err)
 		}
-		return fmt.Sprintf("New symbolic link: %s -> %s\n", path, target), nil
+		_, err = fmt.Fprintf(w, "New symbolic link: %s -> %s\n", path, target)
+		return err
+	}
+
+	binary, err := isBinary(fullPath)
+	if err != nil {
+		return fmt.Errorf("failed to read untracked file: %w", err)
+	}
+	switch {
+	case binary:
+		_, err = fmt.Fprintf(w, "New binary file: %s (%d bytes)\n", path, info.Size())
+		return err
+	case info.Size() > maxUntrackedFileSize:
+		_, err = fmt.Fprintf(w, "New large file, content omitted: %s (%d bytes)\n", path, info.Size())
+		return err
 	default:
-		return diffNoIndex(path)
+		return diffNoIndex(w, path)
 	}
 }
 
-func diffNoIndex(path string) (string, error) {
+func diffNoIndex(w io.Writer, path string) error {
 	if path == "-" {
 		path = "./-" // a bare "-" means stdin, even after "--"
 	}
@@ -124,21 +143,22 @@ func diffNoIndex(path string) (string, error) {
 	//nolint:gosec // G204: no shell is involved, and "--" keeps path from being read as an option.
 	c := exec.Command("git", "diff", "--no-index", "--diff-algorithm=minimal", "--", os.DevNull, path)
 	c.Dir = settings.RepositoryPath
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
+	stdout := &countingWriter{w: w}
+	var stderr bytes.Buffer
+	c.Stdout, c.Stderr = stdout, &stderr
 
 	err := c.Run()
 	// Exit code 1 means both "files differ" and "could not read the file"; only
 	// the former prints a diff.
 	if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 1 &&
-		stdout.Len() > 0 && !hasErrorLine(stderr.String()) {
+		stdout.n > 0 && !hasErrorLine(stderr.String()) {
 		err = nil
 	}
 	if err != nil {
-		return "", withOutput(fmt.Errorf("failed to diff untracked file %q: %w", path, err), stderr.String())
+		return withOutput(fmt.Errorf("failed to diff untracked file %q: %w", path, err), stderr.String())
 	}
 
-	return stdout.String(), nil
+	return nil
 }
 
 func hasErrorLine(stderr string) bool {
@@ -211,16 +231,26 @@ func RunCommand(dir, name string, args ...string) (string, error) {
 // gitOutput runs git in the repository and returns only its standard output, so
 // that warnings cannot end up in data that is parsed or sent to the model.
 func gitOutput(args ...string) (string, error) {
-	c := exec.Command("git", args...) //nolint:gosec // G204: no shell is involved, and callers pass constant arguments.
-	c.Dir = settings.RepositoryPath
-	var stdout, stderr bytes.Buffer
-	c.Stdout, c.Stderr = &stdout, &stderr
-
-	if err := c.Run(); err != nil {
-		return "", withOutput(fmt.Errorf("failed to run git %s: %w", args[0], err), stderr.String())
+	var stdout strings.Builder
+	if err := gitOutputTo(&stdout, args...); err != nil {
+		return "", err
 	}
 
 	return stdout.String(), nil
+}
+
+// gitOutputTo is gitOutput that writes to w instead of collecting the output.
+func gitOutputTo(w io.Writer, args ...string) error {
+	c := exec.Command("git", args...) //nolint:gosec // G204: no shell is involved, and callers pass constant arguments.
+	c.Dir = settings.RepositoryPath
+	var stderr bytes.Buffer
+	c.Stdout, c.Stderr = w, &stderr
+
+	if err := c.Run(); err != nil {
+		return withOutput(fmt.Errorf("failed to run git %s: %w", args[0], err), stderr.String())
+	}
+
+	return nil
 }
 
 // withOutput appends what the command printed, if anything, to its error.
