@@ -2,7 +2,11 @@ version: 2
 
 before:
   hooks:
-    - go mod tidy
+    # A release is built from the tagged go.mod as is, and only if it passes.
+    # -short skips the tests that call the real Mistral API.
+    - go mod verify
+    - go vet ./...
+    - go test -short ./...
 
 builds:
   - id: commit
