@@ -39,7 +39,7 @@ stage all changed files in your git repository and craft a concise, meaningful c
 
 - `--key value`: Provide a valid key to work with the Mistral AI API (falls back to `MISTRAL_API_KEY`).
 - `--path value`: Specify the path to your git repository (default: current directory).
-- `--dry-run`: Preview the generated commit message without committing (also enabled by `COMMIT_DRYRUN=true`).
+- `--dry-run`: Preview the generated commit message without committing or pushing (also enabled by `COMMIT_DRYRUN=true`).
 - `--help, -h`: Display help information.
 - `--version, -v`: Print the current version of the tool.
 

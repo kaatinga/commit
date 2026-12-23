@@ -59,7 +59,7 @@ func main() {
 			},
 			&cli.BoolFlag{
 				Name:        "dry-run",
-				Usage:       "print the generated commit message without committing",
+				Usage:       "print the generated commit message without committing or pushing",
 				EnvVars:     []string{"COMMIT_DRYRUN"},
 				Destination: &settings.DryRun,
 			},
