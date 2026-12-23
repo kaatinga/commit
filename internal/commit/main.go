@@ -59,6 +59,9 @@ Code diff is provided by 'git diff --diff-algorithm=minimal' command.
 	maxDiffBytes   = 48 * 1024
 )
 
+// requestMessage asks the model for a commit message; tests replace it with a fake.
+var requestMessage = mistralx.NewRequest
+
 func Generate(cCtx *cli.Context) error {
 	if settings.APIKey == "" {
 		return cli.Exit("Mistral API key is not specified", 1)
@@ -75,7 +78,7 @@ func Generate(cCtx *cli.Context) error {
 		return err
 	}
 
-	commitMessage, err := mistralx.NewRequest(ctx, settings.APIKey, gptRequest)
+	commitMessage, err := requestMessage(ctx, settings.APIKey, gptRequest)
 	if err != nil {
 		return err
 	}
@@ -90,8 +93,12 @@ func Generate(cCtx *cli.Context) error {
 		return err
 	}
 
+	if err = gitInfo.Commit(); err != nil {
+		return err
+	}
+
 	fmt.Printf("💪 Added commit:\n%s%s%s\n", colorCyan, commitMessage, colorReset)
-	return gitInfo.Commit()
+	return nil
 }
 
 var errNoChanges = errors.New("nothing to commit")

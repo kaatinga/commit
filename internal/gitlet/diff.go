@@ -135,7 +135,7 @@ func diffNoIndex(path string) (string, error) {
 		err = nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("failed to diff untracked file %q: %w: %s", path, err, strings.TrimSpace(stderr.String()))
+		return "", withOutput(fmt.Errorf("failed to diff untracked file %q: %w", path, err), stderr.String())
 	}
 
 	return stdout.String(), nil
@@ -158,20 +158,15 @@ type Message struct {
 // local, included and global config the same way git itself does. A missing
 // key yields an empty string rather than an error.
 func configValue(key string) (string, error) {
-	c := exec.Command("git", "config", "--get", key) //nolint:gosec // G204: no shell is involved, and callers pass constant keys.
-	if settings.RepositoryPath != "" {
-		c.Dir = settings.RepositoryPath
-	}
-
-	output, err := c.CombinedOutput()
+	value, err := gitOutput("config", "--get", key)
 	if err != nil {
 		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() == 1 {
 			return "", nil
 		}
-		return "", fmt.Errorf("failed to run git config --get %s: %w", key, err)
+		return "", err
 	}
 
-	return strings.TrimSpace(string(output)), nil
+	return strings.TrimSpace(value), nil
 }
 
 func NewGitInfo(msg string) (*Message, error) {
@@ -194,6 +189,9 @@ func NewGitInfo(msg string) (*Message, error) {
 	return &Message{Msg: msg}, nil
 }
 
+// RunCommand runs a command and returns its combined output. On failure the
+// error includes that output, because it holds the actual reason: a hook's
+// message, a conflict, an authentication problem.
 func RunCommand(dir, name string, args ...string) (string, error) {
 	//nolint:gosec // G204: no shell is involved; callers pass "git" and constant arguments, except the
 	// commit message, which is the value of -m and so cannot be read as an option.
@@ -204,7 +202,7 @@ func RunCommand(dir, name string, args ...string) (string, error) {
 
 	output, err := c.CombinedOutput()
 	if err != nil {
-		return string(output), fmt.Errorf("failed to run %s: %w", name, err)
+		return string(output), withOutput(fmt.Errorf("failed to run %s: %w", name, err), string(output))
 	}
 
 	return string(output), nil
@@ -219,8 +217,17 @@ func gitOutput(args ...string) (string, error) {
 	c.Stdout, c.Stderr = &stdout, &stderr
 
 	if err := c.Run(); err != nil {
-		return "", fmt.Errorf("failed to run git %s: %w: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		return "", withOutput(fmt.Errorf("failed to run git %s: %w", args[0], err), stderr.String())
 	}
 
 	return stdout.String(), nil
+}
+
+// withOutput appends what the command printed, if anything, to its error.
+func withOutput(err error, output string) error {
+	output = strings.TrimSpace(output)
+	if output == "" {
+		return err
+	}
+	return fmt.Errorf("%w\n%s", err, output)
 }

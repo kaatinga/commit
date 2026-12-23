@@ -15,18 +15,22 @@ func Push(_ *cli.Context) error {
 		return nil
 	}
 
+	// On failure the output is part of the error, so it is printed only on success.
 	output, err := RunCommand(settings.RepositoryPath, "git", "fetch")
-	if output != "" {
-		fmt.Println(output)
-	}
 	if err != nil {
 		return fmt.Errorf("git fetch failed: %w", err)
 	}
-
-	output, err = RunCommand(settings.RepositoryPath, "git", "push")
 	if output != "" {
 		fmt.Println(output)
 	}
 
-	return err
+	output, err = RunCommand(settings.RepositoryPath, "git", "push")
+	if err != nil {
+		return fmt.Errorf("git push failed: %w", err)
+	}
+	if output != "" {
+		fmt.Println(output)
+	}
+
+	return nil
 }

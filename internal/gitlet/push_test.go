@@ -1,6 +1,8 @@
 package gitlet
 
 import (
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/kaatinga/commit/internal/gittest"
@@ -53,5 +55,36 @@ func TestPush_DryRun(t *testing.T) {
 	}
 	if refs := gittest.Git(t, repo, "for-each-ref", "refs/remotes/origin/remote-only"); refs != "" {
 		t.Errorf("dry run fetched: %s", refs)
+	}
+}
+
+func TestPush_ErrorIncludesGitOutput(t *testing.T) {
+	t.Run("fetch", func(t *testing.T) {
+		repo := gittest.NewRepo(t)
+		gittest.Git(t, repo, "remote", "add", "origin", filepath.Join(t.TempDir(), "missing"))
+
+		if err := Push(nil); err == nil || !strings.Contains(err.Error(), "does not appear to be a git repository") {
+			t.Errorf("Push() error = %v, want git's message", err)
+		}
+	})
+
+	t.Run("push", func(t *testing.T) {
+		repo, _ := newRepoWithRemote(t)
+		gittest.Git(t, repo, "checkout", "-q", "-b", "no-upstream")
+
+		if err := Push(nil); err == nil || !strings.Contains(err.Error(), "has no upstream branch") {
+			t.Errorf("Push() error = %v, want git's message", err)
+		}
+	})
+}
+
+func TestOpen(t *testing.T) {
+	repo := gittest.NewRepo(t)
+	if err := Open(repo); err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+
+	if err := Open(t.TempDir()); err == nil || !strings.Contains(err.Error(), "not a git repository") {
+		t.Errorf("Open() error = %v, want git's message", err)
 	}
 }
