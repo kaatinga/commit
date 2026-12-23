@@ -1,86 +1,70 @@
-//go:build localtests
-
 package gitlet
 
 import (
+	"strings"
 	"testing"
+
+	"github.com/kaatinga/commit/internal/gittest"
 )
 
 func TestNewGitInfo(t *testing.T) {
-	// create .git folder and test config
-	_, err := RunCommand(".", "git", "init")
+	gittest.NewRepo(t)
+
+	info, err := NewGitInfo("test")
 	if err != nil {
-		t.Error(err)
-		return
+		t.Fatalf("NewGitInfo() error = %v", err)
 	}
+	if info.Msg != "test" {
+		t.Errorf("NewGitInfo().Msg = %q, want %q", info.Msg, "test")
+	}
+}
 
-	_, err = RunCommand(".", "git", "config", "user.name", "Michael")
-	if err != nil {
-		t.Error(err)
-		return
-	}
+func TestNewGitInfo_MissingIdentity(t *testing.T) {
+	for _, key := range []string{"user.name", "user.email"} {
+		t.Run(key, func(t *testing.T) {
+			dir := gittest.NewRepo(t)
+			gittest.Git(t, dir, "config", "--unset", key)
 
-	_, err = RunCommand(".", "git", "config", "user.email", "a@dbc.de")
-	if err != nil {
-		t.Error(err)
-		return
-	}
-
-	t.Cleanup(func() {
-		_, err = RunCommand(".", "rm", "-rf", ".git")
-		if err != nil {
-			t.Error(err)
-		}
-	})
-
-	type args struct {
-		msg string
-	}
-	tests := []struct {
-		name        string
-		args        args
-		wantGitInfo *Message
-		wantErr     bool
-	}{
-		{name: "test1", args: args{"test"},
-			wantGitInfo: &Message{
-				Msg: "test",
-			},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gotGitInfo, err := NewGitInfo(tt.args.msg)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("NewGitInfo() error = %v, wantErr %v", err, tt.wantErr)
-				if err != nil {
-					t.Logf("NewGitInfo() error = %v", err)
-				}
-				return
+			if _, err := NewGitInfo("test"); err == nil {
+				t.Fatalf("NewGitInfo() succeeded without %s", key)
 			}
-
-			if gotGitInfo.Msg != tt.wantGitInfo.Msg {
-				t.Errorf("NewGitInfo() gotGitInfo.Msg = %v, want %v", gotGitInfo.Msg, tt.wantGitInfo.Msg)
-			}
-
 		})
 	}
 }
 
 func TestGetDiff(t *testing.T) {
-	tests := []struct {
-		name    string
-		wantErr bool
-	}{
-		{"test 1", false},
+	dir := gittest.NewRepo(t)
+	gittest.WriteFile(t, dir, "tracked.txt", "old\n")
+
+	// Without any commit yet, everything is untracked.
+	diff, err := GetDiff()
+	if err != nil {
+		t.Fatalf("GetDiff() before the first commit: %v", err)
 	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := GetDiff()
-			if (err != nil) != tt.wantErr {
-				t.Errorf("GetDiff() error = %v, wantErr %v", err, tt.wantErr)
-				return
-			}
-		})
+	if !strings.Contains(diff, "+old") {
+		t.Errorf("diff before the first commit lacks the new file:\n%s", diff)
+	}
+
+	gittest.Git(t, dir, "add", "-A")
+	gittest.Git(t, dir, "commit", "-q", "-m", "init")
+	gittest.WriteFile(t, dir, "tracked.txt", "new\n")
+	gittest.WriteFile(t, dir, "untracked.txt", "fresh\n")
+
+	diff, err = GetDiff()
+	if err != nil {
+		t.Fatalf("GetDiff() error = %v", err)
+	}
+	for _, want := range []string{"-old", "+new", "+fresh"} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("diff lacks %q:\n%s", want, diff)
+		}
+	}
+
+	files, err := GetFileList()
+	if err != nil {
+		t.Fatalf("GetFileList() error = %v", err)
+	}
+	if want := "tracked.txt\nuntracked.txt\n"; files != want {
+		t.Errorf("GetFileList() = %q, want %q", files, want)
 	}
 }

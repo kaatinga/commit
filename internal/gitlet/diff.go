@@ -80,6 +80,7 @@ func untrackedFiles() ([]string, error) {
 }
 
 func diffNoIndex(path string) (string, error) {
+	//nolint:gosec // G204: no shell is involved, and "--" keeps path from being read as an option.
 	c := exec.Command("git", "diff", "--no-index", "--diff-algorithm=minimal", "--", os.DevNull, path)
 	if settings.RepositoryPath != "" {
 		c.Dir = settings.RepositoryPath
@@ -104,7 +105,7 @@ type Message struct {
 // local, included and global config the same way git itself does. A missing
 // key yields an empty string rather than an error.
 func configValue(key string) (string, error) {
-	c := exec.Command("git", "config", "--get", key)
+	c := exec.Command("git", "config", "--get", key) //nolint:gosec // G204: no shell is involved, and callers pass constant keys.
 	if settings.RepositoryPath != "" {
 		c.Dir = settings.RepositoryPath
 	}
@@ -141,6 +142,8 @@ func NewGitInfo(msg string) (*Message, error) {
 }
 
 func RunCommand(dir, name string, args ...string) (string, error) {
+	//nolint:gosec // G204: no shell is involved; callers pass "git" and constant arguments, except the
+	// commit message, which is the value of -m and so cannot be read as an option.
 	c := exec.Command(name, args...)
 	if dir != "" {
 		c.Dir = dir
