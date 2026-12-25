@@ -103,21 +103,19 @@ func TestChat_JSONFormat(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
-	resp, err := client.Chat(ctx, mistralai.ChatRequest{
-		System: systemPrompt,
-		Input:  sampleDiff,
-		Format: mistralai.OutputJSON,
+	out, _, err := mistralai.ChatStructured[mistralx.CommitOutput](ctx, client, mistralai.ChatCompletionRequest{
+		Model: mistralai.ChatModelMistralSmallLatest,
+		Messages: []mistralai.ChatMessage{
+			mistralai.TextMessage(mistralai.RoleSystem, systemPrompt),
+			mistralai.TextMessage(mistralai.RoleUser, sampleDiff),
+		},
+		ResponseFormat: &mistralai.ResponseFormat{Type: mistralai.ResponseFormatJSONObject},
 	})
 	if err != nil {
-		t.Fatalf("Chat: %v", err)
-	}
-
-	var out mistralx.CommitOutput
-	if err = resp.JSON(&out); err != nil {
-		t.Fatalf("decode JSON response %q: %v", resp.Content, err)
+		t.Fatalf("ChatStructured: %v", err)
 	}
 	if strings.TrimSpace(out.Message) == "" {
-		t.Fatalf("expected a non-empty message field, got: %q", resp.Content)
+		t.Fatal("expected a non-empty message field")
 	}
 	fmt.Printf("Chat JSON commit message: %q\n", out.Message)
 }

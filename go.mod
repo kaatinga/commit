@@ -3,7 +3,7 @@ module github.com/kaatinga/commit
 go 1.26
 
 require (
-	github.com/kaatinga/mistralai-go v0.19.0
+	github.com/kaatinga/mistralai-go v1.4.0
 	github.com/urfave/cli/v2 v2.27.7
 )
 

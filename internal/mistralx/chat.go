@@ -19,7 +19,7 @@ const (
 
 // NewRequest returns a commit message generated from the provided chat messages.
 func NewRequest(ctx context.Context, apiKey string, messages []mistralai.ChatMessage) (string, error) {
-	client, err := mistralai.NewClient(apiKey)
+	client, err := mistralai.NewClient(apiKey, mistralai.WithRejectedPostRetries())
 	if err != nil {
 		return "", err
 	}
@@ -31,8 +31,8 @@ type CommitOutput struct {
 }
 
 // doRequest calls the Mistral chat completions API and parses the commit message
-// out of the JSON response. Transient HTTP failures (429/5xx) are retried by the
-// client itself; attempts here covers the rare case of an empty model response.
+// out of the JSON response. Requests the API turns away (429/503) are repeated by
+// the client itself; attempts here covers the rare case of an empty model response.
 func doRequest(ctx context.Context, client mistralai.ChatCompleter, messages []mistralai.ChatMessage, attempts byte) (string, error) {
 	resp, err := client.ChatCompletion(ctx, mistralai.ChatCompletionRequest{
 		Model:     model,
@@ -46,9 +46,9 @@ func doRequest(ctx context.Context, client mistralai.ChatCompleter, messages []m
 		return "", err
 	}
 
-	content, err := resp.FirstChoiceContent()
+	content, err := resp.FirstText()
 	if err != nil {
-		return "", errors.New("empty response from AI 😢")
+		return "", fmt.Errorf("no usable response from AI 😢: %w", err)
 	}
 
 	var result CommitOutput
